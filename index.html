@@ -158,7 +158,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script>
 {
-const KEY = new URLSearchParams(location.search).get('k') || 'v2-1400-2712';
+const KEY = new URLSearchParams(location.search).get('k') || 'v3-phieu-2712';
 const B = 'clb168pb/' + KEY;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 // 2 nhóm trình độ: mỗi cặp bốc 1 VĐV hạng A + 1 VĐV hạng B cho cân
@@ -305,15 +305,15 @@ function render(live) {
   renderBTC(S);
   if (!S.draw) {
     $('teams').innerHTML = `<div class="grid2">${[['Hạng A',HANG_A],['Hạng B',HANG_B]].map(([h,l]) => `<div class="card"><b>${h}</b><div class="players" style="margin-top:10px">${l.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div></div>`).join('')}</div>
-      <p class="muted">Mỗi cặp gồm 1 người hạng A + 1 người hạng B. Chờ Ban tổ chức bấm bốc thăm, kết quả hiện trên mọi điện thoại cùng lúc.</p>`;
-    ['groupMatches','standings','bracket'].forEach(i => $(i).innerHTML = '<div class="card muted">Chưa bốc thăm.</div>');
+      <p class="muted">Đang bốc phiếu ngoài sân. Ban tổ chức công bố xong, cặp đấu và bảng hiện trên mọi điện thoại cùng lúc.</p>`;
+    ['groupMatches','standings','bracket'].forEach(i => $(i).innerHTML = '<div class="card muted">Chờ công bố cặp đấu.</div>');
     $('champBox').innerHTML = ''; renderPrizes(null); lastDrawId = null; return;
   }
   if (live && lastDrawId !== S.draw.did && lastDrawId !== 'none-yet') drawShow(S);
   lastDrawId = S.draw.did;
 
   const grp = g => `<div class="card group"><h3>Bảng ${g} <span class="tag">${g === 'A' ? 'Sân 1' : 'Sân 2'}</span></h3>${S.draw[g].map(i => `<div class="team"><span class="tn">${i+1}</span><span>${esc(teamName(S,i))}</span></div>`).join('')}</div>`;
-  $('teams').innerHTML = `<div class="grid2">${grp('A')}${grp('B')}</div><button class="big b-ghost" id="replay">Xem lại màn bốc thăm</button>`;
+  $('teams').innerHTML = `<div class="grid2">${grp('A')}${grp('B')}</div><button class="big b-ghost" id="replay">Xem lại kết quả bốc thăm</button>`;
 
   $('groupMatches').innerHTML = `<div class="grid2">${['A','B'].map(g => `<div class="card"><h3 style="font-size:18px;font-weight:900;margin-bottom:4px">Bảng ${g} · ${g==='A'?'Sân 1':'Sân 2'}</h3>${groupMatches(g, S.draw[g]).map(m => matchHTML(S,m)).join('')}</div>`).join('')}</div>`;
 
@@ -351,9 +351,9 @@ function renderPrizes(S, k) {
 function renderBTC(S) {
   if (!BTC) { $('btcBox').innerHTML = ''; return }
   $('btcBox').innerHTML = `<div class="card btc"><h3 style="font-size:18px;font-weight:900">Ban tổ chức</h3>
-    ${!S.draw ? `<p class="muted">Sửa tên nếu cần (mỗi dòng 1 người, mỗi hạng đúng 6 người). Bấm 1 lần: máy ghép cặp A+B rồi chia 2 bảng.</p>
-      <div class="row2" style="margin-top:0"><div><b>Hạng A</b><textarea id="hA" rows="6">${esc(HANG_A.join('\n'))}</textarea></div><div><b>Hạng B</b><textarea id="hB" rows="6">${esc(HANG_B.join('\n'))}</textarea></div></div>
-      <button class="big b-coral" id="doDraw" style="margin-top:10px">Bốc thăm ghép cặp + chia bảng</button>`
+    ${!S.draw ? `<p class="muted">Nhập kết quả bốc phiếu ngoài sân: mỗi bảng 3 dòng, mỗi dòng 1 cặp dạng <b>Tên 1 - Tên 2</b>.</p>
+      <div class="row2" style="margin-top:0"><div><b>Bảng A · Sân 1</b><textarea id="gA" rows="4" placeholder="Long - Huy"></textarea></div><div><b>Bảng B · Sân 2</b><textarea id="gB" rows="4" placeholder="Quân - Hoàn"></textarea></div></div>
+      <button class="big b-coral" id="doDraw" style="margin-top:10px">Công bố cặp đấu & bảng</button>`
     : `<p class="muted">Đã bốc thăm. Nếu cần làm lại từ đầu (xoá cặp và tỉ số hiện tại):</p><button class="big b-ghost" id="doReset">Làm lại giải từ đầu</button><button class="big b-ghost" id="doRepub" style="margin-top:8px">Phát lại dữ liệu (khi máy khác thấy thiếu)</button>`}
     <p class="muted" style="margin:8px 0 0">Gửi link cho thành viên KHÔNG kèm <b>#btc</b>.</p></div>`;
 }
@@ -361,55 +361,28 @@ function renderBTC(S) {
 /* ---------- bốc thăm ---------- */
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const r = new Uint32Array(1); crypto.getRandomValues(r); const j = r[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]] } return a }
 async function doDraw() {
-  const rd = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
-  const A = rd('hA'), Bh = rd('hB');
-  if (A.length !== 6 || Bh.length !== 6) return toast('Mỗi hạng cần đúng 6 người (A: ' + A.length + ', B: ' + Bh.length + ')');
-  const S = derive(); if (S.draw) return toast('Đã bốc thăm rồi');
-  const names = [...A, ...Bh];
-  const pb = shuffle([6,7,8,9,10,11]);
-  const teams = shuffle([0,1,2,3,4,5]).map((a,i) => [a, pb[i]]);
-  const g = shuffle([0,1,2,3,4,5]);
-  try { await send({t:'draw', ep:S.ep, did: Math.random().toString(36).slice(2,10), names, teams, A: g.slice(0,3), B: g.slice(3)}) }
+  const rd = id => $(id).value.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\s*[-–]\s*/).map(x => x.trim()).filter(Boolean));
+  const A = rd('gA'), Bg = rd('gB');
+  if (A.length !== 3 || Bg.length !== 3) return toast('Mỗi bảng cần đúng 3 cặp (A: ' + A.length + ', B: ' + Bg.length + ')');
+  if ([...A, ...Bg].some(l => l.length !== 2)) return toast('Mỗi dòng phải có 2 tên, cách nhau dấu gạch: Long - Huy');
+  const S = derive(); if (S.draw) return toast('Đã công bố rồi');
+  const names = [...A, ...Bg].flat();
+  const teams = [0,1,2,3,4,5].map(i => [i*2, i*2+1]);
+  try { await send({t:'draw', ep:S.ep, did: Math.random().toString(36).slice(2,10), names, teams, A:[0,1,2], B:[3,4,5]}) }
   catch(x) { toast('Gửi không được, kiểm tra mạng rồi bấm lại') }
 }
 function askReset() {
   sheet(`<h3>Làm lại giải?</h3><p class="muted">Cặp đấu và mọi tỉ số hiện tại sẽ bị bỏ trên tất cả điện thoại. Không lấy lại được.</p>
     <div class="row2"><button class="big b-ghost" data-close>Huỷ</button><button class="big b-coral" id="yesReset">Làm lại</button></div>`);
-  $('yesReset').onclick = async () => { const S = derive(); try { await send({t:'reset', ep: S.ep + 1}); closeSheet(); toast('Đã làm lại. Bấm bốc thăm mới.') } catch(x) { toast('Gửi không được') } };
+  $('yesReset').onclick = async () => { const S = derive(); try { await send({t:'reset', ep: S.ep + 1}); closeSheet(); toast('Đã làm lại. Nhập lại cặp đấu.') } catch(x) { toast('Gửi không được') } };
 }
 
-let dsTimer;
 function drawShow(S) {
-  const show = $('drawShow'); show.classList.add('show'); $('dsClose').style.display = 'none';
-  $('dsTitle').textContent = 'Bốc thăm ghép cặp'; $('dsNote').textContent = 'Mỗi cặp: 1 hạng A + 1 hạng B';
-  const slots = $('slots'), nm = S.draw.names, half = nm.length / 2;
-  slots.innerHTML = S.draw.teams.map((t,i) => `<div class="slot" id="sl${i}"><small>Đội ${i+1}</small><span>${esc(nm[t[0]])} – ?</span></div>`).join('');
-  sfx('roll');
-  let step = 0, phase = 1; clearInterval(dsTimer);
-  dsTimer = setInterval(() => {
-    for (let i = step; i < 6; i++) {
-      if (phase === 1) $('sl'+i).querySelector('span').textContent = nm[S.draw.teams[i][0]] + ' – ' + nm[half + Math.floor(Math.random()*half)];
-      else $('sl'+i).querySelector('small').textContent = 'Đội ' + (i+1) + ' · Bảng ' + (Math.random() < .5 ? 'A' : 'B');
-    }
-  }, 90);
-  const reveal = () => {
-    if (phase === 1) {
-      if (step < 6) { const el = $('sl'+step); el.querySelector('span').textContent = teamName(S, step); el.style.outline = '3px solid #d7f23c'; sfx('ding'); step++; return setTimeout(reveal, 750) }
-      phase = 2; step = 0; $('dsTitle').textContent = 'Chia bảng'; $('dsNote').textContent = ''; sfx('roll');
-      for (let i = 0; i < 6; i++) $('sl'+i).style.outline = '';
-      return setTimeout(reveal, 1200);
-    }
-    if (step >= 6) {
-      clearInterval(dsTimer);
-      sfx('win'); $('dsNote').textContent = 'Bảng A đánh Sân 1 · Bảng B đánh Sân 2'; $('dsClose').style.display = 'block';
-      return;
-    }
-    const el = $('sl'+step), g = S.draw.A.includes(step) ? 'A' : 'B';
-    el.querySelector('small').textContent = 'Đội ' + (step+1) + ' · Bảng ' + g + ' · ' + (g==='A'?'Sân 1':'Sân 2');
-    el.classList.add('done'); if (g === 'B') el.style.background = '#ff6b4a', el.style.color = '#fff'; sfx('ding');
-    step++; setTimeout(reveal, 750);
-  };
-  setTimeout(reveal, 1400);
+  $('drawShow').classList.add('show');
+  $('dsTitle').textContent = 'Kết quả bốc thăm';
+  $('slots').innerHTML = S.draw.teams.map((t,i) => { const g = S.draw.A.includes(i) ? 'A' : 'B';
+    return `<div class="slot done" ${g === 'B' ? 'style="background:#ff6b4a;color:#fff"' : ''}><small>Đội ${i+1} · Bảng ${g} · ${g==='A'?'Sân 1':'Sân 2'}</small><span>${esc(teamName(S,i))}</span></div>` }).join('');
+  $('dsNote').textContent = 'Bảng A đánh Sân 1 · Bảng B đánh Sân 2'; $('dsClose').style.display = 'block'; sfx('win');
 }
 $('dsClose').onclick = () => { $('drawShow').classList.remove('show'); location.hash = 'doi'; };
 
