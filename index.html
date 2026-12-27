@@ -29,6 +29,9 @@ header .court{position:absolute;inset:0;opacity:.18;pointer-events:none}
 .top .grow{flex:1}
 #music{flex:none;background:var(--ball);color:var(--court);border:0;border-radius:999px;padding:10px 12px;font-weight:800;font-size:14px;min-height:44px;display:flex;gap:6px;align-items:center}
 #music.on{background:var(--coral);color:#fff}
+.spon{position:relative;max-width:900px;margin:14px auto 0;background:#fff;border-radius:14px;padding:8px 14px;display:flex;align-items:center;gap:14px;color:var(--ink)}
+.spon span{font-size:13px;font-weight:800;color:var(--muted);flex:none}
+.spon img{height:46px;width:auto;max-width:70%;display:block}
 .status{position:relative;max-width:900px;margin:10px auto 0;font-size:13px;display:flex;gap:8px;align-items:center;opacity:.9}
 .dot{width:9px;height:9px;border-radius:50%;background:#f5b300}
 .dot.ok{background:#5cf08a}.dot.err{background:var(--coral)}
@@ -125,6 +128,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
     </div>
     <button id="music" aria-pressed="false">♪ Bật nhạc</button>
   </div>
+  <div class="spon"><span>Nhà tài trợ</span><img src="logo-amika.png" alt="AMIKA – Chuyên gia chăm sóc xe hơi"></div>
   <div class="status"><span class="dot" id="dot"></span><span id="stxt">Đang kết nối…</span></div>
   <div style="height:14px"></div>
 </header>
@@ -157,7 +161,8 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
 const KEY = new URLSearchParams(location.search).get('k') || 'k7q2xz-2712';
 const B = 'clb168pb/' + KEY;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
-const DEFAULT_NAMES = ['A Long','A Thắng','A Hoàn','Mạnh Linh','A Mạnh','A Dương','A Quang','A Huy','A Đính','Mạnh','A Quân','Hải'];
+// 6 cặp đã bốc thăm sẵn (mỗi cặp 1 VĐV hạng A + 1 VĐV hạng B)
+const PAIRS = [['Mạnh trẻ','Huy'],['Linh','Đính'],['Quân','Hoàn'],['Long','Dương'],['Mạnh già','Hải'],['Quang','Thắng']];
 const PRIZES = [
   {k:1, name:'Giải Nhất', gift:'Gói chăm sóc nội thất', val:2500000},
   {k:2, name:'Giải Nhì', gift:'Gói chăm sóc khoang máy + rửa VIP', val:1000000},
@@ -298,8 +303,8 @@ function render(live) {
   const S = derive();
   renderBTC(S);
   if (!S.draw) {
-    $('teams').innerHTML = `<div class="card"><b>12 vận động viên</b><div class="players" style="margin-top:10px">${DEFAULT_NAMES.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>
-      <p class="muted" style="margin-bottom:0">Chờ Ban tổ chức bấm bốc thăm. Kết quả hiện trên mọi điện thoại cùng lúc.</p></div>`;
+    $('teams').innerHTML = `<div class="card"><b>6 cặp đã bốc thăm</b> <span class="muted">(hạng A + hạng B)</span>${PAIRS.map((p,i) => `<div class="team"><span class="tn">${i+1}</span><span>${esc(p[0])} – ${esc(p[1])}</span></div>`).join('')}
+      <p class="muted" style="margin-bottom:0">Chờ Ban tổ chức bốc thăm chia bảng. Kết quả hiện trên mọi điện thoại cùng lúc.</p></div>`;
     ['groupMatches','standings','bracket'].forEach(i => $(i).innerHTML = '<div class="card muted">Chưa bốc thăm.</div>');
     $('champBox').innerHTML = ''; renderPrizes(null); lastDrawId = null; return;
   }
@@ -338,16 +343,16 @@ function renderPrizes(S, k) {
   const total = PRIZES.reduce((s,p) => s + p.val*2, 0);
   $('prizes').innerHTML = `<div class="podium">${PRIZES.map(p => `<div class="card prize"><div class="medal m${p.k}">${p.k}</div><div><h3>${p.name}</h3>
     <div>2 suất «${esc(p.gift)}», mỗi suất <span class="val">${money(p.val)}</span></div><div class="muted">Mỗi vận động viên của đội nhận 1 suất</div>${who(p.k)}</div></div>`).join('')}</div>
-    <div class="sponsor"><svg width="44" height="44" viewBox="0 0 64 64" style="flex:none"><circle cx="32" cy="32" r="30" fill="#d7f23c"/><path d="M18 44 L32 16 L46 44 M24 34 H40" stroke="#0b3a6e" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="sponsor"><img src="logo-amika.png" alt="AMIKA" style="flex:none;height:48px;background:#fff;border-radius:10px;padding:4px 8px">
     <div>Nhà tài trợ giải thưởng: <b>Công ty CP Ô tô AMIKA</b><br><span style="opacity:.85;font-size:14px">Tổng giá trị 6 suất: ${money(total)}</span></div></div>`;
 }
 
 function renderBTC(S) {
   if (!BTC) { $('btcBox').innerHTML = ''; return }
   $('btcBox').innerHTML = `<div class="card btc"><h3 style="font-size:18px;font-weight:900">Ban tổ chức</h3>
-    ${!S.draw ? `<p class="muted">Sửa tên nếu cần (mỗi dòng 1 người, đúng 12 người), rồi bấm bốc thăm.</p>
-      <textarea id="names" rows="6">${esc(DEFAULT_NAMES.join('\n'))}</textarea>
-      <button class="big b-coral" id="doDraw" style="margin-top:10px">Bốc thăm ngay</button>`
+    ${!S.draw ? `<p class="muted">6 cặp đã có (mỗi dòng 1 cặp, sửa nếu cần). Bấm để bốc thăm chia 2 bảng.</p>
+      <textarea id="names" rows="6">${esc(PAIRS.map(p => p.join(' - ')).join('\n'))}</textarea>
+      <button class="big b-coral" id="doDraw" style="margin-top:10px">Bốc thăm chia bảng</button>`
     : `<p class="muted">Đã bốc thăm. Nếu cần làm lại từ đầu (xoá cặp và tỉ số hiện tại):</p><button class="big b-ghost" id="doReset">Làm lại giải từ đầu</button><button class="big b-ghost" id="doRepub" style="margin-top:8px">Phát lại dữ liệu (khi máy khác thấy thiếu)</button>`}
     <p class="muted" style="margin:8px 0 0">Gửi link cho thành viên KHÔNG kèm <b>#btc</b>.</p></div>`;
 }
@@ -355,11 +360,11 @@ function renderBTC(S) {
 /* ---------- bốc thăm ---------- */
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const r = new Uint32Array(1); crypto.getRandomValues(r); const j = r[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]] } return a }
 async function doDraw() {
-  const names = $('names').value.split('\n').map(s => s.trim()).filter(Boolean);
-  if (names.length !== 12) return toast('Cần đúng 12 người (đang có ' + names.length + ')');
-  const S = derive(); if (S.draw) return toast('Đã có người bốc thăm rồi');
-  const p = shuffle([...Array(12).keys()]);
-  const teams = []; for (let i = 0; i < 12; i += 2) teams.push([p[i], p[i+1]]);
+  const lines = $('names').value.split('\n').map(s => s.trim()).filter(Boolean).map(l => l.split(/\s*[-–]\s*/).map(x => x.trim()).filter(Boolean));
+  if (lines.length !== 6 || lines.some(l => l.length !== 2)) return toast('Cần đúng 6 dòng, mỗi dòng "Tên 1 - Tên 2"');
+  const S = derive(); if (S.draw) return toast('Đã bốc thăm rồi');
+  const names = lines.flat();
+  const teams = lines.map((l,i) => [i*2, i*2+1]);
   const g = shuffle([0,1,2,3,4,5]);
   try { await send({t:'draw', ep:S.ep, did: Math.random().toString(36).slice(2,10), names, teams, A: g.slice(0,3), B: g.slice(3)}) }
   catch(x) { toast('Gửi không được, kiểm tra mạng rồi bấm lại') }
@@ -373,25 +378,23 @@ function askReset() {
 let dsTimer;
 function drawShow(S) {
   const show = $('drawShow'); show.classList.add('show'); $('dsClose').style.display = 'none';
-  $('dsTitle').textContent = 'Bốc thăm ghép cặp'; $('dsNote').textContent = '';
+  $('dsTitle').textContent = 'Bốc thăm chia bảng'; $('dsNote').textContent = '';
   const slots = $('slots');
-  slots.innerHTML = S.draw.teams.map((t,i) => `<div class="slot" id="sl${i}"><small>Đội ${i+1}</small><span>?</span></div>`).join('');
+  slots.innerHTML = S.draw.teams.map((t,i) => `<div class="slot" id="sl${i}"><small>Đội ${i+1} · Bảng ?</small><span>${esc(teamName(S,i))}</span></div>`).join('');
   sfx('roll');
   let step = 0; clearInterval(dsTimer);
   dsTimer = setInterval(() => {
-    for (let i = step; i < 6; i++) { const r = () => S.draw.names[Math.floor(Math.random()*12)]; $('sl'+i).querySelector('span').textContent = r() + ' – ' + r() }
+    for (let i = step; i < 6; i++) $('sl'+i).querySelector('small').textContent = 'Đội ' + (i+1) + ' · Bảng ' + (Math.random() < .5 ? 'A' : 'B');
   }, 90);
   const reveal = () => {
     if (step >= 6) {
       clearInterval(dsTimer);
-      $('dsTitle').textContent = 'Chia bảng';
-      setTimeout(() => {
-        S.draw.teams.forEach((t,i) => { const el = $('sl'+i); const g = S.draw.A.includes(i) ? 'A' : 'B'; el.querySelector('small').textContent = 'Đội ' + (i+1) + ' · Bảng ' + g + ' · ' + (g==='A'?'Sân 1':'Sân 2'); });
-        sfx('win'); $('dsNote').textContent = 'Bảng A đánh Sân 1 · Bảng B đánh Sân 2'; $('dsClose').style.display = 'block';
-      }, 700);
+      sfx('win'); $('dsNote').textContent = 'Bảng A đánh Sân 1 · Bảng B đánh Sân 2'; $('dsClose').style.display = 'block';
       return;
     }
-    const el = $('sl'+step); el.querySelector('span').textContent = teamName(S, step); el.classList.add('done'); sfx('ding');
+    const el = $('sl'+step), g = S.draw.A.includes(step) ? 'A' : 'B';
+    el.querySelector('small').textContent = 'Đội ' + (step+1) + ' · Bảng ' + g + ' · ' + (g==='A'?'Sân 1':'Sân 2');
+    el.classList.add('done'); if (g === 'B') el.style.background = '#ff6b4a', el.style.color = '#fff'; sfx('ding');
     step++; setTimeout(reveal, 750);
   };
   setTimeout(reveal, 1400);
