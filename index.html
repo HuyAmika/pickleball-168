@@ -187,20 +187,45 @@ function strip(e) { const o = {...e}; delete o._t; return o }
 
 const clients = [], up = new Set();
 let rt;
+const ME = Math.random().toString(36).slice(2, 10);
+let syncTimer = null;
+function snapshot() {
+  const S = derive(), list = [];
+  msgs.filter(e => e.t === 'reset').sort((a,b) => a.ts - b.ts).slice(-1).forEach(e => list.push(strip(e)));
+  if (S.draw) list.push(strip(S.draw));
+  Object.values(S.sc).forEach(e => list.push(strip(e)));
+  return list;
+}
+function pubAll(tp, body) { clients.filter(c => c.connected).forEach(c => c.publish(tp, body, {qos: 1})) }
+function sayHi() { pubAll(B + '/hi', JSON.stringify({from: ME})) }
+function sendSync() { const l = snapshot(); if (l.length) pubAll(B + '/sync', JSON.stringify({from: ME, l})) }
 function onMsg(topic, payload, packet) {
   let e; try { e = JSON.parse(payload.toString()) } catch(x) { return }
-  if (add(e)) { saveCache(); clearTimeout(rt); const live = loadedOnce && !packet.retain; rt = setTimeout(() => render(live), 60) }
+  if (topic === B + '/hi') {
+    if (e.from === ME || !msgs.length || syncTimer) return;
+    syncTimer = setTimeout(() => { syncTimer = null; sendSync() }, 300 + Math.random() * 1700);
+    return;
+  }
+  let ch = false, live = loadedOnce;
+  if (topic === B + '/sync') {
+    if (e.from !== ME && syncTimer) { clearTimeout(syncTimer); syncTimer = null }
+    (e.l || []).forEach(x => { if (add(x)) ch = true });
+  } else { ch = add(e); live = loadedOnce && !packet.retain }
+  if (ch) { saveCache(); clearTimeout(rt); rt = setTimeout(() => render(live), 60) }
 }
 function connect() {
   if (!window.mqtt) { setStatus('err'); $('stxt').textContent = 'Không tải được thư viện – kiểm tra mạng rồi mở lại'; return }
   BROKERS.forEach(url => {
     const c = mqtt.connect(url, {clientId: 'pb168_' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 2500, connectTimeout: 10000, clean: true});
-    c.on('connect', () => { c.subscribe(B + '/#', {qos: 1}); up.add(url); setStatus('ok') });
+    c.on('connect', () => { c.subscribe(B + '/#', {qos: 1}, () => { c.publish(B + '/hi', JSON.stringify({from: ME}), {qos: 1}); if (msgs.length) setTimeout(sendSync, 800) }); up.add(url); setStatus('ok') });
     c.on('close', () => { up.delete(url); if (!up.size) setStatus('err') });
     c.on('message', onMsg);
     clients.push(c);
   });
-  setTimeout(() => { loadedOnce = true }, 2500);
+  setTimeout(() => { loadedOnce = true }, 3000);
+  // 30 giây/lần máy Ban tổ chức phát lại toàn bộ để máy nào lỡ tin cũng tự bù
+  if (BTC) setInterval(sendSync, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sayHi() });
 }
 function send(obj) {
   obj.ts = Date.now();
@@ -210,15 +235,7 @@ function send(obj) {
   return Promise.any(live.map(c => new Promise((ok, no) => c.publish(tp, body, {qos: 1, retain: true}, err => err ? no(err) : ok()))))
     .then(() => { if (add(obj)) { saveCache(); render(true) } });
 }
-// BTC: phát lại toàn bộ dữ liệu đang có (phòng khi máy chủ mất dữ liệu)
-async function republish() {
-  const S = derive(); const list = [];
-  msgs.filter(e => e.t === 'reset').slice(-1).forEach(e => list.push(e));
-  if (S.draw) list.push(S.draw);
-  Object.values(S.sc).forEach(e => list.push(e));
-  clients.filter(c => c.connected).forEach(c => list.forEach(e => c.publish(topicOf(e), JSON.stringify(strip(e)), {qos: 1, retain: true})));
-  toast('Đã phát lại ' + list.length + ' mục dữ liệu');
-}
+function republish() { sendSync(); toast('Đã phát lại ' + snapshot().length + ' mục cho mọi máy') }
 function setStatus(s) {
   $('dot').className = 'dot ' + s;
   $('stxt').textContent = s === 'ok' ? 'Đang trực tiếp · tự cập nhật' : s === 'err' ? 'Mất mạng – đang thử lại…' : 'Đang kết nối…';
