@@ -337,9 +337,9 @@ function renderPrizes(S, k) {
     return t != null ? `<div class="winner">${esc(teamName(S,t))}</div>` : '' };
   const total = PRIZES.reduce((s,p) => s + p.val*2, 0);
   $('prizes').innerHTML = `<div class="podium">${PRIZES.map(p => `<div class="card prize"><div class="medal m${p.k}">${p.k}</div><div><h3>${p.name}</h3>
-    <div>2 ${esc(p.gift.toLowerCase())}, mỗi gói <span class="val">${money(p.val)}</span></div><div class="muted">Mỗi vận động viên của đội nhận 1 gói</div>${who(p.k)}</div></div>`).join('')}</div>
+    <div>2 suất «${esc(p.gift)}», mỗi suất <span class="val">${money(p.val)}</span></div><div class="muted">Mỗi vận động viên của đội nhận 1 suất</div>${who(p.k)}</div></div>`).join('')}</div>
     <div class="sponsor"><svg width="44" height="44" viewBox="0 0 64 64" style="flex:none"><circle cx="32" cy="32" r="30" fill="#d7f23c"/><path d="M18 44 L32 16 L46 44 M24 34 H40" stroke="#0b3a6e" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div>Nhà tài trợ giải thưởng: <b>Công ty CP Ô tô AMIKA</b><br><span style="opacity:.85;font-size:14px">Tổng giá trị 6 gói: ${money(total)}</span></div></div>`;
+    <div>Nhà tài trợ giải thưởng: <b>Công ty CP Ô tô AMIKA</b><br><span style="opacity:.85;font-size:14px">Tổng giá trị 6 suất: ${money(total)}</span></div></div>`;
 }
 
 function renderBTC(S) {
