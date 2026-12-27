@@ -151,10 +151,12 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
 <canvas id="confetti"></canvas>
 <div id="toast"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script>
 {
-const TOPIC = new URLSearchParams(location.search).get('k') || 'clb168pb-2712-amk-k7q2xz';
-const BASE = 'https://ntfy.sh/' + TOPIC;
+const KEY = new URLSearchParams(location.search).get('k') || 'k7q2xz-2712';
+const B = 'clb168pb/' + KEY;
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const DEFAULT_NAMES = ['A Long','A Thắng','A Hoàn','Mạnh Linh','A Mạnh','A Dương','A Quang','A Huy','A Đính','Mạnh','A Quân','Hải'];
 const PRIZES = [
   {k:1, name:'Giải Nhất', gift:'Gói chăm sóc nội thất', val:2500000},
@@ -168,45 +170,54 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => n.toLocaleString('vi-VN') + 'đ';
 
-/* ---------- dữ liệu chung qua ntfy ---------- */
+/* ---------- dữ liệu chung: 2 máy chủ MQTT công khai, mỗi trận 1 kênh giữ lại (retain) ---------- */
 let msgs = [], seen = new Set(), loadedOnce = false, lastDrawId = null, lastFinalKey = null;
-try { const c = JSON.parse(localStorage.getItem('pb168cache'+TOPIC) || '[]'); c.forEach(m => add(m, true)); } catch(e) {}
+const CK = 'pb168m-' + KEY;
+try { JSON.parse(localStorage.getItem(CK) || '[]').forEach(e => add(e)); } catch(e) {}
 
-function add(m, silent) {
-  if (!m || m.event !== 'message' || seen.has(m.id)) return false;
-  let e; try { e = JSON.parse(m.message) } catch(x) { return false }
-  seen.add(m.id); e._t = m.time; e._id = m.id; msgs.push(e);
-  return true;
+function topicOf(e) { return e.t === 'reset' ? B + '/ep' : e.t === 'draw' ? B + '/e' + e.ep + '/draw' : B + '/e' + e.ep + '/s/' + e.m }
+function add(e) {
+  if (!e || !e.t || !e.ts) return false;
+  const id = topicOf(e) + '|' + e.ts;
+  if (seen.has(id)) return false;
+  seen.add(id); e._t = e.ts; msgs.push(e); return true;
 }
-function saveCache() {
-  try { localStorage.setItem('pb168cache'+TOPIC, JSON.stringify(msgs.map(e => ({id:e._id,time:e._t,event:'message',message:JSON.stringify(strip(e))})))) } catch(x) {}
-}
-function strip(e) { const o = {...e}; delete o._t; delete o._id; return o }
+function saveCache() { try { localStorage.setItem(CK, JSON.stringify(msgs.map(strip))) } catch(x) {} }
+function strip(e) { const o = {...e}; delete o._t; return o }
 
-async function poll() {
-  try {
-    const r = await fetch(BASE + '/json?poll=1&since=all', {cache:'no-store'});
-    const t = await r.text(); let ch = false;
-    t.split('\n').forEach(l => { if (l.trim()) try { if (add(JSON.parse(l))) ch = true } catch(x) {} });
-    setStatus('ok');
-    if (ch || !loadedOnce) { saveCache(); render(loadedOnce); }
-    loadedOnce = true;
-  } catch(x) { setStatus('err') }
+const clients = [], up = new Set();
+let rt;
+function onMsg(topic, payload, packet) {
+  let e; try { e = JSON.parse(payload.toString()) } catch(x) { return }
+  if (add(e)) { saveCache(); clearTimeout(rt); const live = loadedOnce && !packet.retain; rt = setTimeout(() => render(live), 60) }
 }
-let es;
-function listen() {
-  try {
-    es = new EventSource(BASE + '/sse');
-    es.onopen = () => setStatus('ok');
-    es.onmessage = ev => { try { if (add(JSON.parse(ev.data))) { saveCache(); render(true) } } catch(x) {} };
-    es.onerror = () => setStatus('err');
-  } catch(x) {}
+function connect() {
+  if (!window.mqtt) { setStatus('err'); $('stxt').textContent = 'Không tải được thư viện – kiểm tra mạng rồi mở lại'; return }
+  BROKERS.forEach(url => {
+    const c = mqtt.connect(url, {clientId: 'pb168_' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 2500, connectTimeout: 10000, clean: true});
+    c.on('connect', () => { c.subscribe(B + '/#', {qos: 1}); up.add(url); setStatus('ok') });
+    c.on('close', () => { up.delete(url); if (!up.size) setStatus('err') });
+    c.on('message', onMsg);
+    clients.push(c);
+  });
+  setTimeout(() => { loadedOnce = true }, 2500);
 }
-async function send(obj) {
-  const r = await fetch(BASE, {method:'POST', body: JSON.stringify(obj)});
-  if (!r.ok) throw new Error('send');
-  const m = await r.json();
-  if (add(m)) { saveCache(); render(true) }
+function send(obj) {
+  obj.ts = Date.now();
+  const live = clients.filter(c => c.connected);
+  if (!live.length) return Promise.reject(new Error('offline'));
+  const body = JSON.stringify(obj), tp = topicOf(obj);
+  return Promise.any(live.map(c => new Promise((ok, no) => c.publish(tp, body, {qos: 1, retain: true}, err => err ? no(err) : ok()))))
+    .then(() => { if (add(obj)) { saveCache(); render(true) } });
+}
+// BTC: phát lại toàn bộ dữ liệu đang có (phòng khi máy chủ mất dữ liệu)
+async function republish() {
+  const S = derive(); const list = [];
+  msgs.filter(e => e.t === 'reset').slice(-1).forEach(e => list.push(e));
+  if (S.draw) list.push(S.draw);
+  Object.values(S.sc).forEach(e => list.push(e));
+  clients.filter(c => c.connected).forEach(c => list.forEach(e => c.publish(topicOf(e), JSON.stringify(strip(e)), {qos: 1, retain: true})));
+  toast('Đã phát lại ' + list.length + ' mục dữ liệu');
 }
 function setStatus(s) {
   $('dot').className = 'dot ' + s;
@@ -217,7 +228,7 @@ function setStatus(s) {
 function derive() {
   const ordered = msgs.slice().sort((a,b) => a._t - b._t);
   let ep = 0; ordered.forEach(e => { if (e.t === 'reset' && e.ep > ep) ep = e.ep });
-  const draw = ordered.find(e => e.t === 'draw' && e.ep === ep) || null;
+  const draw = ordered.filter(e => e.t === 'draw' && e.ep === ep).pop() || null;
   const sc = {};
   if (draw) ordered.forEach(e => { if (e.t === 'score' && e.d === draw.did) sc[e.m] = e });
   return {ep, draw, sc};
@@ -320,7 +331,7 @@ function renderBTC(S) {
     ${!S.draw ? `<p class="muted">Sửa tên nếu cần (mỗi dòng 1 người, đúng 12 người), rồi bấm bốc thăm.</p>
       <textarea id="names" rows="6">${esc(DEFAULT_NAMES.join('\n'))}</textarea>
       <button class="big b-coral" id="doDraw" style="margin-top:10px">Bốc thăm ngay</button>`
-    : `<p class="muted">Đã bốc thăm. Nếu cần làm lại từ đầu (xoá cặp và tỉ số hiện tại):</p><button class="big b-ghost" id="doReset">Làm lại giải từ đầu</button>`}
+    : `<p class="muted">Đã bốc thăm. Nếu cần làm lại từ đầu (xoá cặp và tỉ số hiện tại):</p><button class="big b-ghost" id="doReset">Làm lại giải từ đầu</button><button class="big b-ghost" id="doRepub" style="margin-top:8px">Phát lại dữ liệu (khi máy khác thấy thiếu)</button>`}
     <p class="muted" style="margin:8px 0 0">Gửi link cho thành viên KHÔNG kèm <b>#btc</b>.</p></div>`;
 }
 
@@ -389,7 +400,7 @@ function openScore(id) {
     if (!by) return $('serr').textContent = 'Chọn tên người ghi';
     try { localStorage.setItem('pb168me', by) } catch(x) {}
     $('saveSc').disabled = true; $('saveSc').textContent = 'Đang gửi…';
-    try { await send({t:'score', d:S.draw.did, m:id, s:[a,b], by}); closeSheet(); toast('Đã lưu ' + a + '–' + b + '. Mọi người đã thấy!'); sfx('win') }
+    try { await send({t:'score', ep:S.draw.ep, d:S.draw.did, m:id, s:[a,b], by}); closeSheet(); toast('Đã lưu ' + a + '–' + b + '. Mọi người đã thấy!'); sfx('win') }
     catch(x) { $('saveSc').disabled = false; $('saveSc').textContent = 'Lưu tỉ số'; $('serr').textContent = 'Gửi không được, kiểm tra mạng rồi bấm lại' }
   };
 }
@@ -401,6 +412,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (b && !b.disabled) return openScore(b.dataset.m);
   if (e.target.id === 'doDraw') doDraw();
   if (e.target.id === 'doReset') askReset();
+  if (e.target.id === 'doRepub') republish();
   if (e.target.id === 'replay') { const S = derive(); if (S.draw) drawShow(S) }
 });
 
@@ -465,9 +477,7 @@ function celebrate() {
 lastDrawId = 'none-yet';
 render(false);
 lastDrawId = derive().draw?.did ?? null;
-poll().then(() => { lastDrawId = lastDrawId ?? derive().draw?.did ?? null; listen() });
-setInterval(poll, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll() });
+connect();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
