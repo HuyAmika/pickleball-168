@@ -152,7 +152,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
   <section id="nhanh"><h2>Bán kết – Chung kết</h2><div id="bracket"></div></section>
   <section id="giai"><h2>Giải thưởng</h2><div id="prizes"></div></section>
 </main>
-<footer>Đội thắng bấm <b>Ghi tỉ số</b> ngay sau trận · Mọi điện thoại tự cập nhật<br>Nhà tài trợ: Công ty CP Ô tô AMIKA</footer>
+<footer>Ban tổ chức ghi tỉ số sau mỗi trận · Mọi điện thoại tự cập nhật<br>Nhà tài trợ: Công ty CP Ô tô AMIKA</footer>
 
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 <div id="drawShow"><h2 id="dsTitle">Bốc thăm ghép cặp</h2><div class="slots" id="slots"></div><p id="dsNote" style="margin-top:16px;opacity:.85"></p><button class="big b-ball" id="dsClose" style="max-width:320px;margin-top:10px;display:none">Xem lịch thi đấu</button></div>
@@ -165,9 +165,6 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 16px 40p
 const KEY = new URLSearchParams(location.search).get('k') || 'v4-bang-2712';
 const B = 'clb168pb/' + KEY;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
-// 2 nhóm trình độ: mỗi cặp bốc 1 VĐV hạng A + 1 VĐV hạng B cho cân
-const HANG_A = ['Mạnh trẻ','Linh','Quân','Long','Mạnh già','Quang'];
-const HANG_B = ['Huy','Đính','Hoàn','Dương','Hải','Thắng'];
 const PRIZES = [
   {k:1, name:'Giải Nhất', gift:'Gói chăm sóc nội thất', val:2500000},
   {k:2, name:'Giải Nhì', gift:'Gói chăm sóc khoang máy + rửa VIP', val:1000000},
@@ -299,8 +296,8 @@ function matchHTML(S, m) {
   const line = (t, h, s, w) => `<div class="sideline ${w ? 'win' : ''}"><span>${t != null ? `<span class="tn" style="display:inline-grid;width:24px;height:24px;font-size:12px;margin-right:6px">${t+1}</span>` + esc(teamName(S,t)) : '<span class="muted">' + esc(h) + '</span>'}</span><span class="sc">${s ?? ''}</span></div>`;
   return `<div class="match"><div class="mlab">${esc(m.id)}<div class="court-lab">${esc(m.court)}</div></div>
     <div class="side">${line(m.x, m.hx, r?.sx, r && r.win === m.x)}${line(m.y, m.hy, r?.sy, r && r.win === m.y)}
-    ${r && r.by ? `<div class="court-lab">Ghi bởi ${esc(r.by)}</div>` : ''}</div>
-    <button class="mbtn ${r ? 'edit' : ''}" data-m="${esc(m.id)}" ${can ? '' : 'disabled'}>${r ? 'Sửa' : 'Ghi tỉ số'}</button></div>`;
+    </div>
+    ${BTC ? `<button class="mbtn ${r ? 'edit' : ''}" data-m="${esc(m.id)}" ${can ? '' : 'disabled'}>${r ? 'Sửa' : 'Ghi tỉ số'}</button>` : ''}</div>`;
 }
 function allMatches(S) { const k = knockout(S); return [...groupMatches('A', S.draw.A), ...groupMatches('B', S.draw.B), k.sf1, k.sf2, k.third, k.fin] }
 
@@ -308,8 +305,7 @@ function render(live) {
   const S = derive();
   renderBTC(S);
   if (!S.draw) {
-    $('teams').innerHTML = `<div class="grid2">${[['Hạng A',HANG_A],['Hạng B',HANG_B]].map(([h,l]) => `<div class="card"><b>${h}</b><div class="players" style="margin-top:10px">${l.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div></div>`).join('')}</div>
-      <p class="muted">Đang bốc phiếu ngoài sân. Ban tổ chức điền xong, cặp đấu và lịch thi đấu hiện trên mọi điện thoại cùng lúc.</p>`;
+    $('teams').innerHTML = `<div class="card muted">Chờ Ban tổ chức điền 6 cặp vào 2 bảng. Điền xong, cặp đấu và lịch thi đấu hiện trên mọi điện thoại cùng lúc.</div>`;
     ['groupMatches','standings','bracket'].forEach(i => $(i).innerHTML = '<div class="card muted">Chờ công bố cặp đấu.</div>');
     $('champBox').innerHTML = ''; renderPrizes(null); lastDrawId = null; return;
   }
@@ -397,19 +393,16 @@ function openScore(id) {
   const S = derive(); const m = allMatches(S).find(m => m.id === id); if (!m || m.x == null || m.y == null) return;
   const r = res(S, m);
   const pl = [...S.draw.teams[m.x], ...S.draw.teams[m.y]].map(i => S.draw.names[i]);
-  let me = ''; try { me = localStorage.getItem('pb168me') || '' } catch(x) {}
-  sheet(`<h3>${esc(m.label)} · ${esc(m.court)}</h3><p class="muted" style="margin:0">${r ? 'Đang sửa tỉ số đã ghi.' : 'Đội thắng ghi tỉ số ngay sau trận.'}</p>
+  sheet(`<h3>${esc(m.label)} · ${esc(m.court)}</h3><p class="muted" style="margin:0">${r ? 'Đang sửa tỉ số đã ghi.' : 'Nhập điểm của 2 đội.'}</p>
     ${[m.x, m.y].map((t,k) => `<div class="scorerow"><div class="nm">Đội ${t+1}<br>${esc(teamName(S,t))}</div><div class="stepper"><button data-st="${k}" data-d="-1" aria-label="Bớt">−</button><input id="s${k}" type="number" inputmode="numeric" min="0" max="99" value="${r ? (k ? r.sy : r.sx) : 0}"><button data-st="${k}" data-d="1" aria-label="Thêm">+</button></div></div>`).join('')}
-    <label class="muted" for="by">Người ghi</label><select id="by"><option value="">— Chọn tên bạn —</option>${pl.concat(['Ban tổ chức']).map(n => `<option ${n===me?'selected':''}>${esc(n)}</option>`).join('')}</select>
+
     <div class="err" id="serr"></div>
     <div class="row2"><button class="big b-ghost" data-close>Huỷ</button><button class="big b-ball" id="saveSc">Lưu tỉ số</button></div>`);
   $('sheet').querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const i = $('s'+b.dataset.st); i.value = Math.max(0, Math.min(99, (+i.value||0) + (+b.dataset.d))) });
   $('saveSc').onclick = async () => {
-    const a = parseInt($('s0').value), b = parseInt($('s1').value), by = $('by').value;
+    const a = parseInt($('s0').value), b = parseInt($('s1').value), by = 'Ban tổ chức';
     if (!(a >= 0 && b >= 0 && a <= 99 && b <= 99)) return $('serr').textContent = 'Tỉ số phải là số từ 0 đến 99';
     if (a === b) return $('serr').textContent = 'Hai đội không thể bằng điểm – phải có đội thắng';
-    if (!by) return $('serr').textContent = 'Chọn tên người ghi';
-    try { localStorage.setItem('pb168me', by) } catch(x) {}
     $('saveSc').disabled = true; $('saveSc').textContent = 'Đang gửi…';
     try { await send({t:'score', ep:S.draw.ep, d:S.draw.did, m:id, s:[a,b], by}); closeSheet(); toast('Đã lưu ' + a + '–' + b + '. Mọi người đã thấy!'); sfx('win') }
     catch(x) { $('saveSc').disabled = false; $('saveSc').textContent = 'Lưu tỉ số'; $('serr').textContent = 'Gửi không được, kiểm tra mạng rồi bấm lại' }
